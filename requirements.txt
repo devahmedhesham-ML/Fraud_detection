@@ -1,0 +1,12 @@
+pandas
+numpy
+matplotlib
+seaborn
+scikit-learn
+openpyxl
+plotly
+umap-learn
+tqdm
+requests
+xgboost
+pathlib
