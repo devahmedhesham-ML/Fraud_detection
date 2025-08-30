@@ -63,6 +63,20 @@ REQUIRED_COLUMNS = [
     "UTC"
 ]
 
+# --- Main -----------------------------------------------------------------
+
+def load_and_validate(path: Path, required: list[str], name: str) -> pd.DataFrame:
+    """
+    Loads an Excel file, validates required columns, and logs head.
+    Returns the DataFrame.
+    """
+    df = load_excel(path)
+    missing = validate_required_columns(df, required, name)
+    log_head(df, name)
+    if missing:
+        logger.warning("%s: missing columns: %s", name, missing)
+    return df
+
 # --- Helpers -----------------------------------------------------------------
 
 def load_excel(path: Path) -> pd.DataFrame:
@@ -82,16 +96,17 @@ def load_excel(path: Path) -> pd.DataFrame:
     df.columns = [str(c).strip() for c in df.columns]
     return df
 
-
 def validate_required_columns(df: pd.DataFrame, required: list[str], name: str) -> list[str]:
-    """Return missing required columns and log a warning if any are missing."""
+    """Return missing required columns and log a warning if any are missing.
+    Raises ValueError if any required columns are missing.
+    """
     missing = [c for c in required if c not in df.columns]
     if missing:
-        logger.warning("%s missing required columns: %s", name, missing)
+        logger.error("%s missing required columns: %s", name, missing)
+        raise ValueError(f"{name} missing required columns: {missing}")
     else:
         logger.info("%s: all required columns present", name)
     return missing
-
 
 def log_head(df: pd.DataFrame, name: str, n: int = 5) -> None:
     """Log the first rows at DEBUG to avoid noisy stdout."""
@@ -120,6 +135,10 @@ if __name__ == "__main__":
         logger.info("Schema check passed for both Excel files")
     else:
         logger.warning("Schema check found issues; see warnings above for details")
+
+    # Add is_fraud column: BL.xlsx = 1, WHITELIST.xlsx = 0
+    bl_df["is_fraud"] = 1
+    wl_df["is_fraud"] = 0
 
     # Combine BL and WHITELIST dataframes
     combined_df = pd.concat([bl_df, wl_df], ignore_index=True)
