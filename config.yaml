@@ -1,0 +1,50 @@
+# System configuration for fraud-detection
+# Save as config.yaml in the repo root
+
+# Data paths
+DATA_DIR: data
+FILE_PATH: data\BL AUG.xlsx
+
+# Required columns for schema validation
+REQUIRED_COLUMNS:
+  - Acquirer
+  - Auth Code
+  - Auth Message
+  - Auth Status
+  - Column1
+  - Customer Country
+  - Customer Email
+  - Customer IP
+  - Customer Name
+  - Description
+  - ECI
+  - Expiry Month
+  - Expiry Year
+  - First
+  - Issuer Country
+  - Issuer Name
+  - MPI Status
+  - Merchant ID
+  - Mode
+  - Payment Description
+  - Payment Method
+  - Previous
+  - Profile ID
+  - Profile Name
+  - Reference
+  - Timestamp
+  - UTC
+
+# Logging
+LOG_LEVEL: INFO
+LOG_FORMAT: "[%(asctime)s] [%(levelname)s] %(name)s - %(message)s"
+LOG_DATEFMT: "%Y-%m-%d %H:%M:%S"
+
+# Model parameters (add as needed)
+MODEL:
+  RANDOM_SEED: 42
+  TEST_SIZE: 0.2
+  FRAUD_LABEL: 1
+  NONFRAUD_LABEL: 0
+
+# Add more parameters as your system grows
