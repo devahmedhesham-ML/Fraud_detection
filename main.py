@@ -4,6 +4,12 @@ from src.data_loader import load_and_validate
 import pandas as pd
 import logging
 import sys
+import re
+from src.feature_engineering import (
+    drop_all_nan_or_constant_cols,
+    drop_duplicate_columns,
+    add_all_cat_features,
+)
 # =========================
 # 1. CONFIG LOADING
 # =========================
@@ -48,9 +54,20 @@ REQUIRED_COLUMNS = config["REQUIRED_COLUMNS"]
 # =========================
 
 logger.info("Loading Excel datasets from %s", DATA_DIR.resolve())
-bl_df = load_and_validate(BL_PATH, REQUIRED_COLUMNS, "BL.xlsx")
+df = load_and_validate(BL_PATH, REQUIRED_COLUMNS, "BL.xlsx")
 
 # =========================
 # 5. DATA PROCESSING
 # =========================
-# Placeholder for data processing steps
+df = df.rename(columns={'Column1': 'Purchase Amount'})
+logger.info("Renamed 'Column1' to 'Purchase Amount' in combined_df.")
+
+if "DROP_COLUMNS" in config:
+    df = df.drop(columns=config["DROP_COLUMNS"], errors="ignore")
+    logger.info(f"Dropped columns: {config['DROP_COLUMNS']}")
+
+df = drop_all_nan_or_constant_cols(df)
+df = drop_duplicate_columns(df)
+logger.info("Applied feature engineering functions to dataframe.")
+
+
