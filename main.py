@@ -4,12 +4,8 @@ from src.data_loader import load_and_validate
 import pandas as pd
 import logging
 import sys
-import re
-from src.feature_engineering import (
-    drop_all_nan_or_constant_cols,
-    drop_duplicate_columns,
-    add_all_cat_features,
-)
+from src.feature_engineering import run_feature_engineering
+from src.model import FraudModel, batch_run
 # =========================
 # 1. CONFIG LOADING
 # =========================
@@ -54,20 +50,53 @@ REQUIRED_COLUMNS = config["REQUIRED_COLUMNS"]
 # =========================
 
 logger.info("Loading Excel datasets from %s", DATA_DIR.resolve())
-df = load_and_validate(BL_PATH, REQUIRED_COLUMNS, "BL.xlsx")
+df = load_and_validate(BL_PATH, REQUIRED_COLUMNS, "BL AUG.xlsx")
 
 # =========================
 # 5. DATA PROCESSING
 # =========================
-df = df.rename(columns={'Column1': 'Purchase Amount'})
-logger.info("Renamed 'Column1' to 'Purchase Amount' in combined_df.")
 
-if "DROP_COLUMNS" in config:
-    df = df.drop(columns=config["DROP_COLUMNS"], errors="ignore")
-    logger.info(f"Dropped columns: {config['DROP_COLUMNS']}")
+df_fe, ids = run_feature_engineering(df)
 
-df = drop_all_nan_or_constant_cols(df)
-df = drop_duplicate_columns(df)
-logger.info("Applied feature engineering functions to dataframe.")
+# =========================
+# 6. SCORING
+# =========================
+# Prepare feature names for model (exclude Reference, is_fraud)
+ignore_cols = ["Reference", "is_fraud"]
+feature_names = [c for c in df_fe.columns if c not in ignore_cols]
 
+MODEL_DIR = Path(__file__).parent.parent / "model"
+MODEL_JSON = "C:/Users/pc/Root/programming/fraud-detection/model/xgb_model.json"
+model = FraudModel(MODEL_JSON, feature_names)
+
+
+# Score and attach fraud probabilities
+scores_df = batch_run(df_fe, model)
+df = df.merge(scores_df, on="Reference", how="left")
+
+# Count risk levels based on fraud_proba thresholds
+low_thresh = 0.010
+high_thresh = 0.990
+if "fraud_proba" in df.columns:
+    risk_level = (
+        pd.cut(df["fraud_proba"],
+               bins=[-float('inf'), low_thresh, high_thresh, float('inf')],
+               labels=["Low", "Medium", "High"])
+    )
+    low_count = (risk_level == "Low").sum()
+    medium_count = (risk_level == "Medium").sum()
+    high_count = (risk_level == "High").sum()
+    total = len(df)
+    low_pct = low_count / total * 100 if total else 0
+    medium_pct = medium_count / total * 100 if total else 0   
+    high_pct = high_count / total * 100 if total else 0
+    logger.info(f"Low risk count: {low_count} ({low_pct:.2f}%)")
+    logger.info(f"Medium risk count: {medium_count} ({medium_pct:.2f}%)")
+    logger.info(f"High risk count: {high_count} ({high_pct:.2f}%)")
+else:
+    logger.warning("'fraud_proba' column not found in DataFrame. Risk level counts not computed.")
+
+output_path = Path(__file__).parent / "scored_output.csv"
+df.to_csv(output_path, index=False)
+logger.info("Scored data saved to %s", output_path.resolve())
 

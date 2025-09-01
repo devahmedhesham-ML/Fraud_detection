@@ -23,33 +23,43 @@ def run_feature_engineering(df):
     Runs all feature engineering and cleaning steps on the input DataFrame.
     Returns the transformed DataFrame.
     """
+
+    logger.info("Starting feature engineering pipeline.")
     if 'Column1' in df.columns:
+        logger.info("Renaming 'Column1' to 'Purchase Amount'.")
         df = df.rename(columns={'Column1': 'Purchase Amount'})
-    # 1. Clean columns (drop NaN, constant, duplicate)
+
+    logger.info("Step 1: Cleaning columns (drop NaN, constant, duplicate).")
     df = clean_columns(df)
 
-    # 2. Create is_OTPed feature
+    logger.info("Step 2: Creating is_OTPed feature if 'ECI' exists.")
     if 'ECI' in df.columns:
         df = create_is_OTPed(df)
 
-    # 3. Add purchase amount features
+    logger.info("Step 3: Adding purchase amount features if columns exist.")
     if 'Purchase Amount' in df.columns and 'Customer Name' in df.columns:
         df = add_purchase_amount_features(df, AMT_STATS["mean"], AMT_STATS["std"])
-    # 4. Add hourly activity features
+
+    logger.info("Step 4: Adding hourly activity features if columns exist.")
     if 'Timestamp' in df.columns and 'Customer Email' in df.columns and 'Customer IP' in df.columns and 'Payment Description' in df.columns:
         df = add_ips_per_user_per_hour(df)
 
-    # 5. One-hot encode status columns
+    # 5. One-hot encode status columns (currently commented out)
+    # logger.info("Step 5: One-hot encoding status columns.")
     # df = one_hot_encode_status(df, columns=['MPI Status', 'Auth Status'])
 
+    logger.info("Loading categorical feature specs.")
     SPECS = load_cat_specs(r"feature_engineering_cross_data\cat_specs.json")
 
-    # Re-create raw inputs the same way
+    logger.info("Step 6: Creating raw input features (BIN, email_domain) if columns exist.")
     if "Payment Description" in df.columns:
+        logger.info("Extracting BIN from 'Payment Description'.")
         df["BIN"] = df["Payment Description"].apply(extract_bin)
     if "Customer Email" in df.columns:
+        logger.info("Extracting email domain from 'Customer Email'.")
         df["email_domain"] = df["Customer Email"].str.split("@").str[-1]
 
+    logger.info("Step 7: Applying categorical feature specs.")
     df = apply_cat_feature_spec(
         df, SPECS["Issuer Country"], equality_pair_col="Customer Country"
     )
@@ -60,16 +70,17 @@ def run_feature_engineering(df):
     df = apply_cat_feature_spec(df, SPECS["MPI Status"])
     df = apply_cat_feature_spec(df, SPECS["Auth Status"])
 
-    # 9. Final clean: drop columns not needed for modeling
-    # Columns that were engineered (intermediate or raw features)
+    logger.info("Step 8: Final clean and column filtering.")
     ids = df[["Reference"]].copy() if "Reference" in df.columns else None
 
     missing = sorted(set(FEATURES) - set(df.columns))
     extras  = sorted(set(df.columns) - set(FEATURES))
     logger.info(f"Missing columns: {missing}")
     logger.info(f"Extras to be dropped: {extras}")
-    df = df.filter(items=FEATURES)
-    df = df.reindex(columns=FEATURES)
+    items = FEATURES + ["Reference"] if "Reference" in df.columns else FEATURES
+    df = df.filter(items=items)
+    df = df.reindex(columns=items)
+    logger.info("Feature engineering pipeline complete.")
     return df , ids
 
 
@@ -90,9 +101,9 @@ def drop_all_nan_or_constant_cols(df):
     if 'RRN' in df.columns:
         drop_cols.append('RRN')
         logger.info("Dropping 'RRN' column as well.")
-    if 'Customer Country' in df.columns:
+    if 'Customer Country' in df.columns and 'Customer Country' in drop_cols:
         drop_cols.remove('Customer Country')
-        logger.info("Dropping 'Customer Country' column as well.")
+        logger.info("Keeping 'Customer Country' column.")
     return df.drop(columns=drop_cols)
 
 def drop_duplicate_columns(df):
@@ -117,7 +128,9 @@ def clean_columns(df):
     Applies drop_all_nan_or_constant_cols and drop_duplicate_columns sequentially.
     Returns the cleaned DataFrame.
     """
+    logger.info("Cleaning: Dropping all-NaN and constant columns.")
     df = drop_all_nan_or_constant_cols(df)
+    logger.info("Cleaning: Dropping duplicate columns.")
     df = drop_duplicate_columns(df)
     return df
 
@@ -128,6 +141,7 @@ def create_is_OTPed(df):
     Sets is_OTped=1 if ECI is 2.0 or 5.0, else 0.
     Drops the 'ECI' column after creation.
     """
+    logger.info("Creating 'is_OTPed' feature from 'ECI'.")
     df = df.copy()
     df['is_OTPed'] = df['ECI'].apply(lambda x: 1 if x in [2.0, 5.0] else 0)
     df = df.drop(columns=['ECI'])
@@ -139,31 +153,34 @@ def add_purchase_amount_features(df,mean, std):
     - log_purchase_amount: log1p of 'Purchase Amount'
     - zscore_purchase_amount: z-score per customer (Customer Name)
     """
+    logger.info("Adding log and z-score purchase amount features.")
     a = df['Purchase Amount'].astype(float)
     df["log_purchase_amount"]  = np.log1p(a)
     df["zscore_purchase_amount"] = (a - mean) / (std if std != 0 else 1.0)
     return df
 
 def add_ips_per_user_per_hour(df):
-  """
-  Adds 'Transaction Hour' and 'IPs_per_user_per_hour' columns to the dataframe.
-  - 'Transaction Hour': floored hour from 'Timestamp'
-  - 'IPs_per_user_per_hour': count of unique IPs per user per hour
-  """
-  df = df.copy()
-  df['Timestamp'] = pd.to_datetime(df['Timestamp'])
-  df['Transaction Hour'] = df['Timestamp'].dt.floor('H')
-  df['IPs_per_user_per_hour'] = (
-    df.groupby(['Customer Email', 'Transaction Hour'])['Customer IP']
-      .transform('nunique')
-  )
-  # Group by 'Customer Email' and 'Transaction Hour' and count unique Payment Descriptions
-  df['Payment_Descriptions_per_user_per_hour'] = (
-      df.groupby(['Customer Email', 'Transaction Hour'])['Payment Description']
-        .transform('nunique')
-  )
-  return df
+    """
+    Adds 'Transaction Hour' and 'IPs_per_user_per_hour' columns to the dataframe.
+    - 'Transaction Hour': floored hour from 'Timestamp'
+    - 'IPs_per_user_per_hour': count of unique IPs per user per hour
+    """
+    logger.info("Adding hourly activity features: 'Transaction Hour', 'IPs_per_user_per_hour', 'Payment_Descriptions_per_user_per_hour'.")
+    df = df.copy()
+    df['Timestamp'] = pd.to_datetime(df['Timestamp'])
+    df['Transaction Hour'] = df['Timestamp'].dt.floor('H')
+    df['IPs_per_user_per_hour'] = (
+        df.groupby(['Customer Email', 'Transaction Hour'])['Customer IP']
+            .transform('nunique')
+    )
+    # Group by 'Customer Email' and 'Transaction Hour' and count unique Payment Descriptions
+    df['Payment_Descriptions_per_user_per_hour'] = (
+            df.groupby(['Customer Email', 'Transaction Hour'])['Payment Description']
+                .transform('nunique')
+    )
+    return df
 def extract_bin(desc: str) -> str | None:
+    logger.debug(f"Extracting BIN from description: {desc}")
     if pd.isna(desc):
         return None
     digits = re.sub(r"\D", "", str(desc))  # keep digits only
@@ -275,6 +292,7 @@ def apply_cat_feature_spec(
     *,
     equality_pair_col: Optional[str] = None,
 ) -> pd.DataFrame:
+    logger.info(f"Applying categorical feature spec for column: {spec.cat_col}")
     df = df.copy()
     col = spec.cat_col
     s = _to_str_series(df[col])
@@ -290,7 +308,7 @@ def apply_cat_feature_spec(
     df[f"{col}_freq"] = rb_series.map(spec.freq_map).fillna(other_freq).astype("float32")
 
     # 3) <prefix>_<value> one-hots for frozen Top-K + OTHER
-    #    Build the mapped series limited to frozen Top-K.
+    logger.info(f"Creating one-hot columns for Top-K values and OTHER for {spec.cat_col}.")
     in_topk = s.isin(spec.topk_values)
     mapped = s.where(in_topk, OTHER)
     # Ensure all columns exist even if all-zeros in this batch
@@ -299,6 +317,7 @@ def apply_cat_feature_spec(
 
     # 4) Optional equality flag: <lower>_eq_<lower>
     if equality_pair_col and equality_pair_col in df.columns:
+        logger.info(f"Creating equality flag for {col} and {equality_pair_col}.")
         s2 = _to_str_series(df[equality_pair_col])
         eq_name = f"{sanitize_prefix(col).lower()}_eq_{sanitize_prefix(equality_pair_col).lower()}"
         df[eq_name] = (s == s2).astype("Int8")
