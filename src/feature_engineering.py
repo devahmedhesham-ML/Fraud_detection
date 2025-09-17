@@ -3,6 +3,7 @@ import logging
 import numpy as np
 from sklearn.model_selection import KFold
 import re , json
+import yaml
 try:  # why: keep snippet runnable even if utils isn't wired yet
     from src.utils import get_logger  # type: ignore
     logger = get_logger(__name__)
@@ -17,6 +18,127 @@ except Exception:  # pragma: no cover
 
 FEATURES   = json.load(open(r"feature_engineering_cross_data\feature_contract_full_data.json"))
 AMT_STATS  = json.load(open(r"feature_engineering_cross_data\amount_stats_full_data.json"))
+
+# Load ISSUER_NAME_TO_ISO2 from config.yaml
+with open("config.yaml", "r", encoding="utf-8") as f:
+    config = yaml.safe_load(f)
+ISSUER_NAME_TO_ISO2 = config.get("ISSUER_NAME_TO_ISO2", {})
+
+# ---------------------------------------------------------------------------
+# Status Normalization (KSA Noon-style)
+# ---------------------------------------------------------------------------
+def noon_formatter(df: pd.DataFrame,
+                   mpi_col: str = "MPI Status",
+                   auth_col: str = "Auth Status",
+                   issuer_col: str = "Issuer Country") -> pd.DataFrame:
+    """
+    In-place normalization:
+      - ECI: unchanged
+      - MPI Status -> {'Attempted','Authenticated','Rejected','Unknown'}
+      - Auth Status -> {'A','C','D','E'}
+      - Issuer Country -> ISO-2 codes (e.g., 'EG','US'); keeps existing 2-letter codes
+    Returns the same DataFrame (but modified in-place).
+    """
+
+    # --- MPI Status ---
+    if mpi_col in df.columns:
+        def norm_mpi(val):
+            if pd.isna(val):
+                return "Unknown"
+            s = str(val).strip()
+            su = s.upper()
+            if s in {"Attempted", "Authenticated", "Rejected", "Unknown"}:
+                return s
+            if "AUTHENTICAT" in su:
+                return "Authenticated"
+            if "ENROLL" in su or "INITIAT" in su or "3DS" in su:
+                return "Attempted"
+            if "REJECT" in su or "FAIL" in su or "CANCEL" in su:
+                return "Rejected"
+            if "CAPTURED" in su or "REFUND" in su or "PARTIALLY_REFUNDED" in su:
+                return "Unknown"
+            return "Unknown"
+        df[mpi_col] = df[mpi_col].map(norm_mpi)
+
+    # --- Auth Status ---
+    if auth_col in df.columns:
+        def norm_auth(val):
+            if pd.isna(val):
+                return np.nan
+            s = str(val).strip()
+            su = s.upper()
+            if su in {"A", "C", "D", "E"}:
+                return su
+            if "PAID" in su or "APPROV" in su or "CAPTURED" in su:
+                return "A"
+            if "DECLIN" in su or "REJECT" in su or "DENIED" in su:
+                return "D"
+            if "CANCEL" in su or "VOID" in su:
+                return "C"
+            if "REFUND" in su or "PEND" in su or "ERROR" in su or "FAIL" in su:
+                return "E"
+            return np.nan
+        df[auth_col] = df[auth_col].map(norm_auth)
+
+    # --- Issuer Country -> ISO-2 ---
+    if issuer_col in df.columns:
+        def norm_issuer(v):
+            if pd.isna(v):
+                return np.nan
+            s = str(v).strip()
+            # If already looks like a 2-letter code, keep it uppercased
+            if len(s) == 2 and s.isalpha():
+                return s.upper()
+            # Map known names/long-forms to ISO-2; if unknown, keep original
+            return ISSUER_NAME_TO_ISO2.get(s, s)
+        df[issuer_col] = df[issuer_col].map(norm_issuer)
+
+    return df  # modified in-place
+
+
+def _normalize_status_columns_if_needed(
+    df: pd.DataFrame,
+    *,
+    mpi_col: str = "MPI Status",
+    auth_col: str = "Auth Status",
+) -> pd.DataFrame:
+    """
+    Checks whether `mpi_col` and `auth_col` contain only expected values. If not, apply
+    `noon_formatter` in-place and log the before/after distinct values. Returns the df.
+    """
+    expected_mpi = {"Attempted", "Authenticated", "Rejected", "Unknown"}
+    expected_auth = {"A", "C", "D", "E"}
+
+    needs_norm = False
+    before = {}
+
+    if mpi_col in df.columns:
+        mpi_vals = set(map(str, pd.Series(df[mpi_col]).dropna().astype(str).str.strip()))
+        before[mpi_col] = sorted(list(mpi_vals))
+        if not mpi_vals.issubset(expected_mpi):
+            needs_norm = True
+
+    if auth_col in df.columns:
+        # Note: leave NaN as-is; compare only non-null upper-cased values
+        auth_vals = set(pd.Series(df[auth_col]).dropna().astype(str).str.strip().str.upper())
+        before[auth_col] = sorted(list(auth_vals))
+        if not auth_vals.issubset(expected_auth):
+            needs_norm = True
+
+    if needs_norm:
+        logger.info("Normalizing status columns using noon_formatter (before values: %s)", before)
+        noon_formatter(df, mpi_col=mpi_col, auth_col=auth_col)
+        after = {}
+        if mpi_col in df.columns:
+            after[mpi_col] = sorted(list(set(pd.Series(df[mpi_col]).dropna().astype(str))))
+        if auth_col in df.columns:
+            after[auth_col] = sorted(list(set(pd.Series(df[auth_col]).dropna().astype(str))))
+        logger.info("After normalization values: %s", after)
+    else:
+        logger.info("Status columns already standardized; skipping normalization.")
+
+    return df
+
 # Main pipeline function
 def run_feature_engineering(df):
     """
@@ -25,6 +147,9 @@ def run_feature_engineering(df):
     """
 
     logger.info("Starting feature engineering pipeline.")
+
+    # Step 0: ensure status columns are standardized
+    df = _normalize_status_columns_if_needed(df)
     if 'Column1' in df.columns:
         logger.info("Renaming 'Column1' to 'Purchase Amount'.")
         df = df.rename(columns={'Column1': 'Purchase Amount'})

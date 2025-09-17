@@ -3,7 +3,7 @@
 
 # Data paths
 DATA_DIR: data
-FILE_PATH: data\KSA-09-09_standardized.xlsx
+FILE_PATH: data\KSA - 09-09.xlsx
 
 # Required columns for schema validation
 REQUIRED_COLUMNS:
@@ -23,6 +23,53 @@ REQUIRED_COLUMNS:
 COLS_TO_DROP:
   - First
   - Previous
+
+ISSUER_NAME_TO_ISO2:
+  Algeria: DZ
+  Australia: AU
+  Bahrain: BH
+  Belgium: BE
+  Bulgaria: BG
+  Canada: CA
+  China: CN
+  Egypt: EG
+  France: FR
+  Germany: DE
+  Guinea: GN
+  Hong Kong: HK
+  Hungary: HU
+  Iceland: IS
+  India: IN
+  Iraq: IQ
+  Italy: IT
+  Japan: JP
+  Jordan: JO
+  Kuwait: KW
+  Latvia: LV
+  Lebanon: LB
+  Libya: LY
+  Malta: MT
+  Morocco: MA
+  Netherlands: NL
+  Qatar: QA
+  Saint Lucia: LC
+  Saudi Arabia: SA
+  Sweden: SE
+  Tunisia: TN
+  Turkey: TR
+  United Arab Emirates: AE
+  United Kingdom of Great Britain and Northern Ireland: GB
+  United States of America: US
+  Ireland: IE
+  Kazakhstan: KZ
+  United Kingdom: GB
+  UK: GB
+  United States: US
+  USA: US
+  UAE: AE
+  KSA: SA
+
+
 
 
 LOW_THRESH: 0.0018
