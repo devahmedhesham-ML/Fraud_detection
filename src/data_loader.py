@@ -44,11 +44,14 @@ REQUIRED_COLUMNS = config["REQUIRED_COLUMNS"]
 
 # --- Main -----------------------------------------------------------------
 
-def load_and_validate(path: Path, required: list[str], name: str) -> pd.DataFrame:
+def load_and_validate(path: Path, required: list[str], name: str = None) -> pd.DataFrame:
     """
     Loads an Excel file, validates required columns, and logs head.
     Returns the DataFrame.
+    If 'name' is not provided, uses the file name from 'path'.
     """
+    if name is None:
+        name = path.name
     df = load_excel(path)
     missing = validate_required_columns(df, required, name)
     if missing:

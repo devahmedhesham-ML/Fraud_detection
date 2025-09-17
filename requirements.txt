@@ -9,4 +9,5 @@ umap-learn
 tqdm
 requests
 xgboost
+pyyaml
 pathlib

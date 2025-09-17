@@ -15,8 +15,8 @@ except Exception:  # pragma: no cover
     logger = logging.getLogger(__name__)
 
 
-FEATURES   = json.load(open(r"feature_engineering_cross_data\feature_contract.json"))
-AMT_STATS  = json.load(open(r"feature_engineering_cross_data\amount_stats.json"))
+FEATURES   = json.load(open(r"feature_engineering_cross_data\feature_contract_full_data.json"))
+AMT_STATS  = json.load(open(r"feature_engineering_cross_data\amount_stats_full_data.json"))
 # Main pipeline function
 def run_feature_engineering(df):
     """
@@ -49,7 +49,7 @@ def run_feature_engineering(df):
     # df = one_hot_encode_status(df, columns=['MPI Status', 'Auth Status'])
 
     logger.info("Loading categorical feature specs.")
-    SPECS = load_cat_specs(r"feature_engineering_cross_data\cat_specs.json")
+    SPECS = load_cat_specs(r"feature_engineering_cross_data\cat_specs_full_data.json")
 
     logger.info("Step 6: Creating raw input features (BIN, email_domain) if columns exist.")
     if "Payment Description" in df.columns:
@@ -81,6 +81,8 @@ def run_feature_engineering(df):
     df = df.filter(items=items)
     df = df.reindex(columns=items)
     logger.info("Feature engineering pipeline complete.")
+
+
     return df , ids
 
 
