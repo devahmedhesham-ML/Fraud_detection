@@ -54,6 +54,7 @@ def load_and_validate(path: Path, required: list[str], name: str = None) -> pd.D
         name = path.name
     df = load_excel(path)
     missing = validate_required_columns(df, required, name)
+    assert df['Reference'].notna().all(), f"{name}: 'Reference' column contains NaN(Empty) values"
     if missing:
         logger.warning("%s: missing columns: %s", name, missing)
     return df
