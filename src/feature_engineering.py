@@ -1,9 +1,14 @@
-import pandas as pd
+from pathlib import Path
+
+import json
 import logging
+import re
+
 import numpy as np
+import pandas as pd
 from sklearn.model_selection import KFold
-import re , json
-import yaml
+
+from src.config import get_settings, project_path
 try:  # why: keep snippet runnable even if utils isn't wired yet
     from src.utils import get_logger  # type: ignore
     logger = get_logger(__name__)
@@ -16,13 +21,18 @@ except Exception:  # pragma: no cover
     logger = logging.getLogger(__name__)
 
 
-FEATURES   = json.load(open(r"feature_engineering_cross_data\feature_contract_full_data.json"))
-AMT_STATS  = json.load(open(r"feature_engineering_cross_data\amount_stats_full_data.json"))
+settings = get_settings()
+ASSET_DIR = project_path("feature_engineering_cross_data")
 
-# Load ISSUER_NAME_TO_ISO2 from config.yaml
-with open("config.yaml", "r", encoding="utf-8") as f:
-    config = yaml.safe_load(f)
-ISSUER_NAME_TO_ISO2 = config.get("ISSUER_NAME_TO_ISO2", {})
+with (ASSET_DIR / "feature_contract_full_data.json").open("r", encoding="utf-8") as fh:
+    FEATURES = json.load(fh)
+
+with (ASSET_DIR / "amount_stats_full_data.json").open("r", encoding="utf-8") as fh:
+    AMT_STATS = json.load(fh)
+
+CAT_SPECS_PATH = ASSET_DIR / "cat_specs_full_data.json"
+
+ISSUER_NAME_TO_ISO2 = settings.issuer_name_to_iso2
 
 # ---------------------------------------------------------------------------
 # Status Normalization (KSA Noon-style)
@@ -174,7 +184,7 @@ def run_feature_engineering(df):
     # df = one_hot_encode_status(df, columns=['MPI Status', 'Auth Status'])
 
     logger.info("Loading categorical feature specs.")
-    SPECS = load_cat_specs(r"feature_engineering_cross_data\cat_specs_full_data.json")
+    SPECS = load_cat_specs(CAT_SPECS_PATH)
 
     logger.info("Step 6: Creating raw input features (BIN, email_domain) if columns exist.")
     if "Payment Description" in df.columns:
@@ -459,7 +469,7 @@ def save_cat_specs(specs: Dict[str, CatFeatureSpec], path: str) -> None:
         json.dump(payload, f, ensure_ascii=False)
 
 
-def load_cat_specs(path: str) -> Dict[str, CatFeatureSpec]:
+def load_cat_specs(path: str | Path) -> Dict[str, CatFeatureSpec]:
     with open(path, "r", encoding="utf-8") as f:
         raw = json.load(f)
     out: Dict[str, CatFeatureSpec] = {}

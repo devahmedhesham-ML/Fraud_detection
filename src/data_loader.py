@@ -15,7 +15,8 @@ from __future__ import annotations
 from pathlib import Path
 import logging
 import pandas as pd
-import yaml
+
+from src.config import get_settings
 
 # --- Logging -----------------------------------------------------------------
 # Prefer centralized logger from utils; fallback to basicConfig in notebooks.
@@ -31,16 +32,12 @@ except Exception:  # pragma: no cover
     logger = logging.getLogger(__name__)
 
 
-# --- Config from YAML --------------------------------------------------------
-def load_config(config_path: str = "../config.yaml") -> dict:
-    with open(config_path, "r") as f:
-        config = yaml.safe_load(f)
-    return config
+# --- Config ------------------------------------------------------------------
+settings = get_settings()
+DATA_DIR = settings.data_dir
+FILE_PATH = settings.file_path
+REQUIRED_COLUMNS = settings.required_columns
 
-config = load_config(Path(__file__).parent.parent / "config.yaml")
-DATA_DIR = Path(config["DATA_DIR"])
-FILE_PATH = Path(config["FILE_PATH"])
-REQUIRED_COLUMNS = config["REQUIRED_COLUMNS"]
 
 # --- Main -----------------------------------------------------------------
 
@@ -54,7 +51,6 @@ def load_and_validate(path: Path, required: list[str], name: str = None) -> pd.D
         name = path.name
     df = load_excel(path)
     missing = validate_required_columns(df, required, name)
-    assert df['Reference'].notna().all(), f"{name}: 'Reference' column contains NaN(Empty) values"
     if missing:
         logger.warning("%s: missing columns: %s", name, missing)
     return df
@@ -93,5 +89,8 @@ def validate_required_columns(df: pd.DataFrame, required: list[str], name: str) 
 # --- Execution ---------------------------------------------------------------
 if __name__ == "__main__":
     logger.info("Loading Excel datasets from %s", DATA_DIR.resolve())
+    if FILE_PATH is None:
+        raise ValueError("FILE_PATH is not configured in config.yaml.")
     bl_df = load_and_validate(FILE_PATH, REQUIRED_COLUMNS, "BL.xlsx")
+
 

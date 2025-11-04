@@ -1,0 +1,10 @@
+# Ignore data files
+*.csv
+*.CSV
+*.xlsx
+*.xls
+*.xlsm
+*.ods
+*.pyc
+
+src/__pycache__/utils.cpython-313.pyc
